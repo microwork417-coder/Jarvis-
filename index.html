@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#02121c">
+<title>JARVIS</title>
+<style>
+:root{--c:#00e5ff;--bg:#02121c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 50% 30%,#06384a,#02121c 70%);color:var(--c);font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);overflow-x:hidden}
+h1{letter-spacing:.5em;font-weight:300;font-size:18px;margin:20px 0 0}
+.hud{position:relative;width:min(68vw,270px);aspect-ratio:1;margin:26px 0 18px}
+.ring{position:absolute;inset:0;border-radius:50%;border:3px solid transparent}
+.r1{border-top-color:var(--c);border-bottom-color:var(--c);animation:s 6s linear infinite}
+.r2{inset:12%;border:2px dashed #19b8d0;animation:s 10s linear infinite reverse}
+.r3{inset:24%;border-left-color:#fff;border-right-color:#fff;animation:s 4s linear infinite}
+.core{position:absolute;inset:38%;border-radius:50%;background:radial-gradient(#8ff,#08a);box-shadow:0 0 30px var(--c);animation:p 2s ease-in-out infinite}
+.on .core{animation-duration:.6s}
+@keyframes s{to{transform:rotate(360deg)}}
+@keyframes p{50%{transform:scale(1.18);opacity:.7}}
+#status{font-size:13px;letter-spacing:.2em;min-height:18px}
+#heard{margin:10px 0;min-height:44px;text-align:center;color:#fff;font-size:18px}
+button{background:rgba(0,229,255,.12);border:1px solid var(--c);color:var(--c);border-radius:10px;padding:12px 22px;font-size:15px;letter-spacing:.15em}
+button:active{background:rgba(0,229,255,.35)}
+#row{display:flex;gap:10px;margin:6px 0}
+#chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0;min-height:10px}
+#chips a{padding:10px 16px;border:1px solid #fff;color:#fff;border-radius:20px;text-decoration:none;font-size:14px}
+#log{width:100%;max-width:420px;font-size:12px;color:#6fc9d8;border-top:1px solid #0a4a5c;padding-top:8px;margin-top:auto;max-height:22vh;overflow:auto}
+#help{font-size:11px;color:#4ea6b5;text-align:center;margin:8px 0 10px;max-width:420px}
+</style>
+</head>
+<body>
+<h1>JARVIS</h1>
+<div class="hud" id="hud"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="core"></div></div>
+<div id="status">OFFLINE</div>
+<div id="heard"></div>
+<div id="row"><button id="go">ACTIVATE</button><button id="lg">EN</button></div>
+<div id="chips"></div>
+<div id="help">Bolo: "open youtube and whatsapp" · "search cricket score" · "play arijit songs" · "call 98xxxxxxxx" · "time" · "stop"</div>
+<div id="log"></div>
+<script>
+const APPS={youtube:"https://www.youtube.com",google:"https://www.google.com",gmail:"https://mail.google.com",whatsapp:"whatsapp://send",instagram:"instagram://app",telegram:"tg://",spotify:"spotify://",maps:"https://maps.google.com",phone:"tel:",dialer:"tel:",message:"sms:",github:"https://github.com",facebook:"https://www.facebook.com"};
+const ALIAS={"यूट्यूब":"youtube","गूगल":"google","जीमेल":"gmail","व्हाट्सएप":"whatsapp","व्हाट्सऐप":"whatsapp","वॉट्सऐप":"whatsapp","इंस्टाग्राम":"instagram","टेलीग्राम":"telegram","स्पॉटिफाई":"spotify","मैप्स":"maps","फोन":"phone","खोलो":"open","खोल":"open","kholo":"open","khol":"open","ओपन":"open","और":"and","aur":"and","सर्च":"search","प्ले":"play","टाइम":"time","समय":"time","बंद":"stop","band":"stop","तारीख":"date"};
+const $=id=>document.getElementById(id);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec,active=false,busy=false,lang="en-IN";
+
+function log(m){const d=document.createElement("div");d.textContent=m;$("log").prepend(d)}
+function say(t){
+  log("Jarvis: "+t);
+  if(!window.speechSynthesis)return;
+  busy=true;
+  const u=new SpeechSynthesisUtterance(t);u.lang=lang;
+  u.onend=u.onerror=()=>setTimeout(()=>busy=false,400);
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+function norm(t){
+  let s=t.toLowerCase();
+  for(const k in ALIAS)s=s.split(k).join(" "+ALIAS[k]+" ");
+  return s.replace(/\s+/g," ").trim();
+}
+function openApp(name){
+  const key=Object.keys(APPS).find(k=>name.includes(k));
+  if(!key){say("Mujhe "+name+" nahi pata");return}
+  const url=APPS[key];
+  let w=null;
+  try{w=window.open(url,"_blank")}catch(e){}
+  if(!w){ // popup block: tap-to-open button
+    const a=document.createElement("a");a.href=url;a.target="_blank";a.textContent="Open "+key;
+    $("chips").appendChild(a);
+  }
+  say("Opening "+key);
+}
+function handle(raw){
+  log("You: "+raw);$("heard").textContent=raw;
+  const t=norm(raw);
+  $("chips").innerHTML="";
+  if(/\b(stop|exit|quit)\b/.test(t)){say("Goodbye sir");deactivate();return}
+  let m;
+  if(m=t.match(/\bcall\s+([\d\s]{6,})/)){const n=m[1].replace(/\s/g,"");window.open("tel:"+n);say("Calling "+n);return}
+  if(m=t.match(/^search\s+(.+)/)){window.open("https://www.google.com/search?q="+encodeURIComponent(m[1]));say("Searching "+m[1]);return}
+  if(m=t.match(/^(?:play|youtube)\s+(.+)/)){window.open("https://www.youtube.com/results?search_query="+encodeURIComponent(m[1]));say("Playing "+m[1]);return}
+  if(/\bopen\b/.test(t)){
+    const rest=t.replace(/\bopen\b/g," ").trim();
+    rest.split(/\s+and\s+|,|&/).map(s=>s.trim()).filter(Boolean).forEach(openApp);
+    return;
+  }
+  if(/\btime\b/.test(t)){say(new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"}));return}
+  if(/\bdate\b/.test(t)){say(new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"}));return}
+  say("Command samajh nahi aaya");
+}
+function start(){
+  if(!SR){$("status").textContent="Chrome use karo (mic support nahi)";return}
+  rec=new SR();rec.lang=lang;rec.continuous=true;rec.interimResults=false;
+  rec.onresult=e=>{if(busy)return;const t=e.results[e.results.length-1][0].transcript.trim();if(t)handle(t)};
+  rec.onend=()=>{if(active)setTimeout(()=>{try{rec.start()}catch(e){}},300)};
+  rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){deactivate();$("status").textContent="MIC PERMISSION DO"}};
+  active=true;$("hud").classList.add("on");$("status").textContent="LISTENING";$("go").textContent="STOP";
+  try{rec.start()}catch(e){}
+  say("Jarvis online. Boliye sir.");
+}
+function deactivate(){active=false;try{rec.stop()}catch(e){}$("hud").classList.remove("on");$("status").textContent="OFFLINE";$("go").textContent="ACTIVATE"}
+$("go").onclick=()=>active?deactivate():start();
+$("lg").onclick=()=>{lang=lang==="en-IN"?"hi-IN":"en-IN";$("lg").textContent=lang==="en-IN"?"EN":"HI";if(active){deactivate();start()}};
+</script>
+</body>
+</html>
